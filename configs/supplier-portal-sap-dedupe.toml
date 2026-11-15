@@ -8,6 +8,13 @@ name = "Портал поставщика SAP"
 # Folder the Excel view of the cleaned base is written to.
 output_dir = "/Users/19480633/Desktop/Базы знаний/Готовые базы"
 
+# Columns of the entries (taken from the dumps) that keep entries apart: two entries are merged into
+# one, or one updates the other, only when both hold the same values in every
+# column listed here. The same question asked in another «Направление закупки»
+# stays a separate entry with its own answer. Keep the list the same in every
+# config of this base. Empty list: any two entries may be merged.
+separate_by = ["Направление закупки"]
+
 # What the model is told about the domain.
 [domain]
 # Substituted into every prompt: «служба поддержки <name>».

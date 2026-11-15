@@ -43,6 +43,8 @@ Two levels, never mixed:
   - every config: `name` (the base; a directory name and the start of the output file
     names), `output_dir`, `[domain]` with `name` (substituted into every prompt) and
     `[domain.categories]` (key stored in the entry → description shown to the model);
+    optional `separate_by` — source columns that keep entries apart (see "Scopes"), the same
+    list in every config of one base;
   - `TicketsSettings` (`make run`): `merge_strategy` and `[dump]` — one dump: `path`,
     `question_columns`, `answer_columns`, `extra_columns`;
   - `MergeBaseSettings` (`make merge-base`): `merge_strategy` and `[source]` — `path` of the
@@ -205,9 +207,25 @@ updates matching entries from earlier ones:
 3. **Merge into the base** (`merging.merge_into_base`) — one-to-one matching by the same three
    signals. `merging` works on lists; the scenario syncs, saves and exports the base (`living_base`). On a matched
    entry with differing answers `merge_strategy` of the config decides:
-   `"accumulate"` appends the new cause, `"replace"` lets the fresh answer win. Answers that say
+   `"accumulate"` appends the new cause, `"replace"` lets the fresh answer win. Only an entry
+   of the same scope is a match (see "Scopes"). Answers that say
    the same thing, or contradict each other, are always replaced by the fresh one. A cause the
    model fails to append is not lost: the old entry stays and the new one is added next to it.
+
+### Scopes (`separate_by`)
+
+The same question may have its own answer per value of a source column («Направление закупки»):
+such answers are not causes of one problem and must not become one list. `separate_by` of the
+config names those columns. The _scope_ of an entry is what it holds in them
+(`entries.scope_of`: per column the set of its values, case ignored; no value is a scope too),
+and only entries of one scope are ever candidates (`matching`, every `collect_*` function: the
+embedding similarity of another scope is ruled out before the top-K is picked) — so the judging
+model never sees a pair across scopes, and in-batch dedup, the merge into the base,
+`dedupe-base`, `merge-base` and the dedup of a repair all keep them apart. A merged entry
+keeps the scope of its sources, they are equal. The columns must be in `extra_columns` of the
+source (checked by `settings`) and in the file (`excel.read_pairs` raises, unlike for any other
+extra column). An entry merged across scopes before the column was listed holds several values
+(«ЦС| ТБ») and is a scope of its own: rebuild the base to split it.
 
 **`dedupe_base`** (`make dedupe-base`) is run by hand: it compares the entries already in the base
 against each other, which scenario 1 never does (and one-to-one matching leaves a second duplicate

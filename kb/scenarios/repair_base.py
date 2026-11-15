@@ -77,7 +77,11 @@ def main() -> None:
             raise SystemExit(f"Base to repair not found: {source.path}")
         staging_dir = storage.staging_dir_for(source.path, repair.staging_dir)
         pairs = excel.read_pairs(
-            source.path, source.question_columns, source.answer_columns, source.extra_columns
+            source.path,
+            source.question_columns,
+            source.answer_columns,
+            source.extra_columns,
+            repair.separate_by,
         )
         logger.info("Found %d rows with a question or an answer", len(pairs))
 
@@ -97,7 +101,7 @@ def main() -> None:
         result = dedup.collapse_duplicates(
             repair.domain,
             repaired,
-            matching.find_candidate_pairs(repaired),
+            matching.find_candidate_pairs(repaired, repair.separate_by),
             dedup.VerdictCache(cache_path, repaired),
             "Repair dedup",
         )

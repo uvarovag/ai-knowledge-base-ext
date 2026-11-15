@@ -16,6 +16,13 @@ output_dir = "/Users/19480633/Desktop/Базы знаний/Готовые ба�
 # Answers that say the same thing or contradict each other are always replaced.
 merge_strategy = "accumulate"
 
+# Columns of the dump that keep entries apart: two entries are merged into
+# one, or one updates the other, only when both hold the same values in every
+# column listed here. The same question asked in another «Направление закупки»
+# stays a separate entry with its own answer. Keep the list the same in every
+# config of this base. Empty list: any two entries may be merged.
+separate_by = ["Направление закупки"]
+
 # The dump of tickets. A dump already merged into the base (same content) is
 # skipped. Check the column names with make inspect.
 [dump]
@@ -24,7 +31,8 @@ path = "/Users/19480633/Desktop/Базы знаний/Обращения/Обр�
 question_columns = ["Описания обращения"]
 answer_columns = ["Решение"]
 # Copied verbatim into every entry, for traceability. A column missing from
-# the dump is skipped with a warning.
+# the dump is skipped with a warning; a column of separate_by must be listed
+# here and be in the dump.
 extra_columns = [
     "Обозначение ВидДокум",
     "Направление закупки",

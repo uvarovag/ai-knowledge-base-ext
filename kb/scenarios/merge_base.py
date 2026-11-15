@@ -71,6 +71,7 @@ def main() -> None:
                 entries_of_base,
                 incoming,
                 storage.staging_dir_for(source, base.staging_dir),
+                base.separate_by,
             )
             living_base.save(base, entries_of_base)
             living_base.register(base, source, file_hash, updated, added)

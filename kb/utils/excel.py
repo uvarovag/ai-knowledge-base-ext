@@ -43,12 +43,15 @@ def read_pairs(
     question_columns: Sequence[str],
     answer_columns: Sequence[str],
     extra_columns: Sequence[str],
+    separate_by: Sequence[str] = (),
 ) -> list[SourcePair]:
     """Read the first sheet and return every row with a question or an answer.
 
-    A missing question or answer column is an error. A missing extra column
-    only costs traceability, so it is skipped with a note: an older file may
-    lack it.
+    A missing question or answer column is an error, and so is a missing
+    column of separate_by: without it every entry would land in one scope and
+    answers meant to stay apart would be merged. Any other missing extra
+    column only costs traceability, so it is skipped with a note: an older
+    file may lack it.
     """
     if not path.exists():
         raise FileNotFoundError(f"File not found: {path}")
@@ -57,7 +60,7 @@ def read_pairs(
     dataframe = pd.read_excel(path, sheet_name=0)
     logger.info("Loaded %d rows, %d columns", len(dataframe), len(dataframe.columns))
 
-    for column in (*question_columns, *answer_columns):
+    for column in (*question_columns, *answer_columns, *separate_by):
         if column not in dataframe.columns:
             raise ValueError(
                 f"Column '{column}' not found in {path.name}. "

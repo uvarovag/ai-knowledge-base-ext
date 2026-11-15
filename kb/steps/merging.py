@@ -11,6 +11,10 @@ config) and on how the two answers relate:
                                        entry listing the possible causes;
                                        "replace": the fresh entry wins.
 
+Only an entry of the same scope is a match (separate_by of the config, see
+matching): a new entry with another value in those columns is appended, the
+same question has its own answer there.
+
 Matching is one to one: a new entry updates at most one entry of the base, and
 an entry of the base is updated by at most one new entry. Entries with no match
 are appended, and so is a new entry the model failed to fold into its match:
@@ -24,6 +28,7 @@ gives the verdicts, the main model folds the matched entries together.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from concurrent.futures import as_completed
 from dataclasses import dataclass
 from pathlib import Path
@@ -341,11 +346,13 @@ def merge_into_base(
     base_entries: list[dict[str, Any]],
     new_entries: list[dict[str, Any]],
     staging_dir: Path,
+    separate_by: Sequence[str],
 ) -> tuple[list[dict[str, Any]], int, int]:
     """Merge a batch into the entries of a base.
 
-    Match verdicts are cached in staging_dir. Returns the merged entries, the
-    number of updated and the number of added ones.
+    A new entry updates only an entry holding the same values in the columns
+    of separate_by. Match verdicts are cached in staging_dir. Returns the
+    merged entries, the number of updated and the number of added ones.
     """
     if not new_entries:
         logger.info("Nothing to merge into the base")
@@ -360,7 +367,9 @@ def merge_into_base(
 
     confirmed: list[Match] = []
     if base_entries:
-        candidates = matching.find_candidate_matches(new_entries, base_entries)
+        candidates = matching.find_candidate_matches(
+            new_entries, base_entries, separate_by
+        )
         cache_path = staging_dir / "match_verdicts.json"
         if config.FORCE_REPROCESS and cache_path.exists():
             cache_path.unlink()

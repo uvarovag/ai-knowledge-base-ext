@@ -16,6 +16,13 @@ output_dir = "/Users/19480633/Desktop/Базы знаний/Готовые ба�
 # Answers that say the same thing or contradict each other are always replaced.
 merge_strategy = "accumulate"
 
+# Columns of the entries (taken from the dumps) that keep entries apart: two entries are merged into
+# one, or one updates the other, only when both hold the same values in every
+# column listed here. The same question asked in another «Направление закупки»
+# stays a separate entry with its own answer. Keep the list the same in every
+# config of this base. Empty list: any two entries may be merged.
+separate_by = ["Направление закупки"]
+
 # The good base: an Excel file this project wrote (make run, make repair-base);
 # replace the example with the file to merge. A file already merged into the
 # base (same content) is skipped.

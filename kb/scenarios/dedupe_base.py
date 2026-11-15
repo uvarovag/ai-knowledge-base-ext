@@ -5,7 +5,8 @@ base with itself, so duplicates that slipped past the matching of earlier runs
 stay until this script is run by hand. It runs the same model-adjudicated
 grouping and two-step merge as dedup.py, over the whole base.
 
-Candidates come from question embeddings and question trigrams; the category
+Candidates come from question embeddings and question trigrams, among the
+entries of one scope (separate_by of the config, see matching); the category
 is ignored (the model assigns it, and one question easily lands in two). With
 config.EMBEDDING_BACKEND set to "none" the trigrams are the only signal and get
 the low config.TRIGRAM_ONLY_CANDIDATE_THRESHOLD: this is a one-off clean-up,
@@ -56,14 +57,15 @@ def main() -> None:
 
         logger.info("Deduplicating %d base entries", len(entries))
         matrix = matching.embed_questions(entries, "Base dedup")
-        by_embedding = matching.collect_embedding_pairs(matrix)
+        scopes = matching.scopes_of(entries, base.separate_by)
+        by_embedding = matching.collect_embedding_pairs(matrix, scopes)
         trigram_threshold = (
             config.CANDIDATE_THRESHOLD
             if matrix is not None
             else config.TRIGRAM_ONLY_CANDIDATE_THRESHOLD
         )
         by_trigram = matching.collect_similar_pairs(
-            entries, "question", trigram_threshold, trigram_threshold
+            entries, scopes, "question", trigram_threshold, trigram_threshold
         )
         candidates = sorted(by_embedding | by_trigram)
         logger.info(

@@ -16,6 +16,11 @@ The category of an entry is produced by the model, so it is treated as a hint
 rather than a hard filter: entries of different categories are still compared
 by trigrams, but they have to clear a higher threshold. Embeddings ignore the
 category altogether.
+
+The columns of separate_by (TOML config) are a hard filter: entries holding
+different values in them are never candidates, so no later step can merge
+them. Every function takes the scopes of its entries (entries.scope_of) for
+that; without separate_by all scopes are equal.
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from __future__ import annotations
 import os
 import re
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from concurrent.futures import as_completed
 from typing import Any
 
@@ -30,6 +36,7 @@ import numpy as np
 
 import config
 from kb.utils import gigachat, logs, parallel, storage
+from kb.utils.entries import Scope, scope_of
 from kb.utils.logs import logger
 
 NON_WORD_PATTERN = re.compile(r"[^а-яёa-z0-9 ]+")
@@ -84,11 +91,12 @@ def threshold_for(
 
 def collect_similar_pairs(
     entries: list[dict[str, Any]],
+    scopes: list[Scope],
     field: str,
     same_category_threshold: float,
     cross_category_threshold: float,
 ) -> set[tuple[int, int]]:
-    """Find index pairs inside one list whose given field is similar enough."""
+    """Find index pairs inside one list, of one scope, whose given field is similar."""
     trigram_sets = [build_trigrams(entry[field]) for entry in entries]
     postings = build_postings(trigram_sets)
 
@@ -101,6 +109,8 @@ def collect_similar_pairs(
                     shared_counts[second] += 1
 
         for second, shared in shared_counts.items():
+            if scopes[first] != scopes[second]:
+                continue
             threshold = threshold_for(
                 entries[first],
                 entries[second],
@@ -119,11 +129,13 @@ def collect_similar_pairs(
 def collect_similar_matches(
     new_entries: list[dict[str, Any]],
     base_entries: list[dict[str, Any]],
+    new_scopes: list[Scope],
+    base_scopes: list[Scope],
     field: str,
     same_category_threshold: float,
     cross_category_threshold: float,
 ) -> set[tuple[int, int]]:
-    """Find (new index, base index) pairs whose given field is similar enough."""
+    """Find (new index, base index) pairs of one scope whose given field is similar."""
     base_trigram_sets = [build_trigrams(entry[field]) for entry in base_entries]
     postings = build_postings(base_trigram_sets)
 
@@ -136,6 +148,8 @@ def collect_similar_matches(
                 shared_counts[base_index] += 1
 
         for base_index, shared in shared_counts.items():
+            if new_scopes[new_index] != base_scopes[base_index]:
+                continue
             threshold = threshold_for(
                 new_entry,
                 base_entries[base_index],
@@ -249,12 +263,32 @@ def nearest_neighbours(similarity: np.ndarray) -> set[tuple[int, int]]:
     return pairs
 
 
-def collect_embedding_pairs(matrix: np.ndarray | None) -> set[tuple[int, int]]:
-    """Find index pairs inside one list whose question embeddings are close."""
+def hide_other_scopes(
+    similarity: np.ndarray, row_scopes: list[Scope], column_scopes: list[Scope]
+) -> None:
+    """Rule out, in place, the pairs whose entries are of different scopes.
+
+    Done before the nearest neighbours are picked, so entries of another scope
+    do not take the places of config.EMBEDDING_TOP_K.
+    """
+    numbers: dict[Scope, int] = {}
+    rows = np.array([numbers.setdefault(scope, len(numbers)) for scope in row_scopes])
+    columns = np.array(
+        [numbers.setdefault(scope, len(numbers)) for scope in column_scopes]
+    )
+    if len(numbers) > 1:
+        similarity[rows[:, None] != columns[None, :]] = -1.0
+
+
+def collect_embedding_pairs(
+    matrix: np.ndarray | None, scopes: list[Scope]
+) -> set[tuple[int, int]]:
+    """Find index pairs inside one list, of one scope, whose questions are close."""
     if matrix is None or matrix.shape[0] < 2:
         return set()
     similarity = matrix @ matrix.T
     np.fill_diagonal(similarity, -1.0)
+    hide_other_scopes(similarity, scopes, scopes)
     return {
         (min(first, second), max(first, second))
         for first, second in nearest_neighbours(similarity)
@@ -262,28 +296,43 @@ def collect_embedding_pairs(matrix: np.ndarray | None) -> set[tuple[int, int]]:
 
 
 def collect_embedding_matches(
-    new_matrix: np.ndarray | None, base_matrix: np.ndarray | None
+    new_matrix: np.ndarray | None,
+    base_matrix: np.ndarray | None,
+    new_scopes: list[Scope],
+    base_scopes: list[Scope],
 ) -> set[tuple[int, int]]:
-    """Find (new index, base index) pairs whose question embeddings are close."""
+    """Find (new index, base index) pairs of one scope whose questions are close."""
     if new_matrix is None or base_matrix is None:
         return set()
-    return nearest_neighbours(new_matrix @ base_matrix.T)
+    similarity = new_matrix @ base_matrix.T
+    hide_other_scopes(similarity, new_scopes, base_scopes)
+    return nearest_neighbours(similarity)
 
 
 # ----- Candidates ----------------------------------------------------------
 
 
-def find_candidate_pairs(entries: list[dict[str, Any]]) -> list[tuple[int, int]]:
+def scopes_of(entries: list[dict[str, Any]], separate_by: Sequence[str]) -> list[Scope]:
+    """Return the scope of every entry, in the order of the entries."""
+    return [scope_of(entry, separate_by) for entry in entries]
+
+
+def find_candidate_pairs(
+    entries: list[dict[str, Any]], separate_by: Sequence[str]
+) -> list[tuple[int, int]]:
     """Find index pairs inside one batch worth checking with the model."""
-    by_embedding = collect_embedding_pairs(embed_questions(entries, "Dedup"))
+    scopes = scopes_of(entries, separate_by)
+    by_embedding = collect_embedding_pairs(embed_questions(entries, "Dedup"), scopes)
     by_question = collect_similar_pairs(
         entries,
+        scopes,
         "question",
         config.CANDIDATE_THRESHOLD,
         config.CANDIDATE_CROSS_CATEGORY_THRESHOLD,
     )
     by_answer = collect_similar_pairs(
         entries,
+        scopes,
         "answer",
         config.ANSWER_CANDIDATE_THRESHOLD,
         config.ANSWER_CANDIDATE_THRESHOLD,
@@ -301,15 +350,24 @@ def find_candidate_pairs(entries: list[dict[str, Any]]) -> list[tuple[int, int]]
 
 
 def find_candidate_matches(
-    new_entries: list[dict[str, Any]], base_entries: list[dict[str, Any]]
+    new_entries: list[dict[str, Any]],
+    base_entries: list[dict[str, Any]],
+    separate_by: Sequence[str],
 ) -> list[tuple[int, int]]:
     """Find (new index, base index) pairs worth checking against the base."""
+    new_scopes = scopes_of(new_entries, separate_by)
+    base_scopes = scopes_of(base_entries, separate_by)
     by_embedding = collect_embedding_matches(
-        embed_questions(new_entries, "Merge"), embed_questions(base_entries, "Merge")
+        embed_questions(new_entries, "Merge"),
+        embed_questions(base_entries, "Merge"),
+        new_scopes,
+        base_scopes,
     )
     by_question = collect_similar_matches(
         new_entries,
         base_entries,
+        new_scopes,
+        base_scopes,
         "question",
         config.MATCH_THRESHOLD,
         config.MATCH_CROSS_CATEGORY_THRESHOLD,
@@ -317,6 +375,8 @@ def find_candidate_matches(
     by_answer = collect_similar_matches(
         new_entries,
         base_entries,
+        new_scopes,
+        base_scopes,
         "answer",
         config.ANSWER_MATCH_THRESHOLD,
         config.ANSWER_MATCH_THRESHOLD,

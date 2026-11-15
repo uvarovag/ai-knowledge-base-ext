@@ -19,9 +19,16 @@ from __future__ import annotations
 import tomllib
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, Self, TypeVar
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 
 import config
 
@@ -62,6 +69,17 @@ class Source(StrictModel):
     extra_columns: tuple[str, ...] = ()
 
 
+def check_separate_by(separate_by: tuple[str, ...], source: Source) -> None:
+    """Refuse a separate_by column the entries of the source would not hold.
+
+    An entry holds only the extra columns of its source, so a column left out
+    of them would be empty in every entry and separate nothing.
+    """
+    unread = [column for column in separate_by if column not in source.extra_columns]
+    if unread:
+        raise ValueError(f"separate_by columns {unread} must be listed in extra_columns")
+
+
 class RunSettings(StrictModel):
     """What every config has. The base lives in config.BASES_DIR/<name>/."""
 
@@ -70,6 +88,10 @@ class RunSettings(StrictModel):
     name: str = Field(pattern=r"^\w[\w .-]*$")
     output_dir: UserPath
     domain: Domain
+    # Source columns that keep entries apart: two entries are merged, or one
+    # updates the other, only when both hold the same values in every one of
+    # them (entries.scope_of). Empty: any two entries may be merged.
+    separate_by: tuple[str, ...] = ()
 
     def output_file(self, suffix: str = "") -> Path:
         """An Excel file of this run, named after the base and today's date."""
@@ -107,6 +129,11 @@ class TicketsSettings(RunSettings):
     merge_strategy: MergeStrategy
     dump: Source
 
+    @model_validator(mode="after")
+    def check_columns(self) -> Self:
+        check_separate_by(self.separate_by, self.dump)
+        return self
+
 
 class BaseSource(StrictModel):
     """The Excel file of a good base, written by this project (make run or repair-base)."""
@@ -133,6 +160,11 @@ class RepairSettings(RunSettings):
     """
 
     input: Source
+
+    @model_validator(mode="after")
+    def check_columns(self) -> Self:
+        check_separate_by(self.separate_by, self.input)
+        return self
 
     @property
     def work_dir(self) -> Path:

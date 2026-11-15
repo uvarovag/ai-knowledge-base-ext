@@ -91,7 +91,11 @@ def extract_entries(
     pairs = [
         pair
         for pair in excel.read_pairs(
-            dump.path, dump.question_columns, dump.answer_columns, dump.extra_columns
+            dump.path,
+            dump.question_columns,
+            dump.answer_columns,
+            dump.extra_columns,
+            base.separate_by,
         )
         if pair.question and pair.answer
     ]
@@ -154,14 +158,19 @@ def process_dump(
     deduplicated = dedup.collapse_duplicates(
         base.domain,
         extracted,
-        matching.find_candidate_pairs(extracted),
+        matching.find_candidate_pairs(extracted, base.separate_by),
         dedup.VerdictCache(cache_path, extracted),
         "Dedup",
     )
     storage.save_json(staging_dir / "deduped.json", deduplicated)
 
     merged, updated, added = merging.merge_into_base(
-        base.domain, base.merge_strategy, entries_of_base, deduplicated, staging_dir
+        base.domain,
+        base.merge_strategy,
+        entries_of_base,
+        deduplicated,
+        staging_dir,
+        base.separate_by,
     )
     living_base.save(base, merged)
     earlier = living_base.ledger_record(base, file_hash) if already_merged else None

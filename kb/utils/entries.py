@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -163,6 +164,10 @@ def validate_entry(
 
 # ----- Building entries ----------------------------------------------------
 
+# The values of an entry in the columns that keep entries apart, one set per
+# column (scope_of).
+Scope = tuple[frozenset[str], ...]
+
 
 def merge_sources(entries: list[dict[str, Any]]) -> tuple[str, list[int]]:
     """Combine the source file names and row numbers of several entries."""
@@ -196,6 +201,28 @@ def merge_source_columns(entries: list[dict[str, Any]]) -> dict[str, str]:
         column: config.SOURCE_VALUE_SEPARATOR.join(values)
         for column, values in merged.items()
     }
+
+
+def scope_of(entry: dict[str, Any], separate_by: Sequence[str]) -> Scope:
+    """Return what an entry holds in the columns that keep entries apart.
+
+    Two entries may be merged, or one update the other, only when their scopes
+    are equal (separate_by of the TOML config): the same question has its own
+    answer in every scope. A column holds a set of values — an entry merged
+    before the column kept entries apart may carry several — compared without
+    case; entries without a value share one scope.
+    """
+    source_columns = entry.get("source_columns", {})
+    return tuple(
+        frozenset(
+            part.strip().casefold()
+            for part in source_columns.get(column, "").split(
+                config.SOURCE_VALUE_SEPARATOR.strip()
+            )
+            if part.strip()
+        )
+        for column in separate_by
+    )
 
 
 def new_entry(
