@@ -207,10 +207,14 @@ def require_certificates() -> None:
     """Check both certificates before a run, so a missing one stops it now and
     not at the first call of its model, which may come hours in."""
     require_certificate(config.GLM_CERTIFICATE, config.MODEL_NAME)
-    require_certificate(
-        config.GIGACHAT_CERTIFICATE,
-        f"{config.JUDGE_MODEL_NAME} and {config.EMBEDDINGS_MODEL_NAME}",
+    models = dict.fromkeys(
+        (
+            config.REWRITE_MODEL_NAME,
+            config.JUDGE_MODEL_NAME,
+            config.EMBEDDINGS_MODEL_NAME,
+        )
     )
+    require_certificate(config.GIGACHAT_CERTIFICATE, ", ".join(models))
 
 
 def build_llm(
@@ -221,8 +225,8 @@ def build_llm(
     """Instantiate the client of the main chat model with project defaults.
 
     Merging several entries into one needs a bigger output budget than the
-    default, so the merge steps pass config.MERGE_MAX_TOKENS; build_judge_llm
-    and make models pass another model with its certificate.
+    default, so the merge steps pass config.MERGE_MAX_TOKENS; build_rewrite_llm,
+    build_judge_llm and make models pass another model with its certificate.
     """
     require_certificate(certificate, model)
     cert_file, key_file = certificate
@@ -237,6 +241,14 @@ def build_llm(
         top_p=config.GIGACHAT_TOP_P,
         temperature=config.GIGACHAT_TEMPERATURE,
         max_tokens=max_tokens,
+    )
+
+
+def build_rewrite_llm() -> GigaChat:
+    """Instantiate the client of the rewriting model: a ticket that passed the
+    filter into the question and the answer of an entry."""
+    return build_llm(
+        model=config.REWRITE_MODEL_NAME, certificate=config.GIGACHAT_CERTIFICATE
     )
 
 

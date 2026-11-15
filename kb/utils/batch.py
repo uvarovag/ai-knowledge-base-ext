@@ -5,14 +5,19 @@ or two model calls per row. This module owns what that takes besides the call
 itself: running rows in parallel, saving progress so an interrupted run skips
 the rows it already processed, and the final breakdown of rejection reasons.
 
+A row may take two models: the worker, on the main model, hands the rest of
+the row over (Handoff) to the rewriting model, which has a pool of its own.
+The main model, one call at a time, then goes on to the next row instead of
+waiting for the rewrite.
+
 A row that failed (the model never gave a usable reply) is not a verdict: it
 is written to the rejections for the reviewer, but processed again on resume.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from concurrent.futures import as_completed
+from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -36,14 +41,22 @@ class Outcome:
     model_fields: dict[str, Any] | None = None
 
 
-Worker = Callable[[Any, SourcePair], Outcome]
+@dataclass(frozen=True, slots=True)
+class Handoff:
+    """A row the main model is done with: the rest runs on the rewriting model."""
+
+    # Gets the client of the rewriting model and the row, returns its outcome.
+    worker: Callable[[Any, SourcePair], Outcome]
+
+
+Worker = Callable[[Any, SourcePair], Outcome | Handoff]
 
 BLOCKED_REASON = "blacklist: GigaChat's content filter refused the text"
 
 
 def run_worker(
     worker: Worker, llm: Any, pair: SourcePair
-) -> tuple[Outcome, list[ModelCall]]:
+) -> tuple[Outcome | Handoff, list[ModelCall]]:
     """Run the worker on one row, with the model calls it made."""
     with recording_calls() as calls:
         try:
@@ -54,7 +67,8 @@ def run_worker(
     # A row GigaChat's content filter refused is a verdict, not a failure:
     # trying it again on the next run would get the same refusal.
     if (
-        outcome.reason
+        isinstance(outcome, Outcome)
+        and outcome.reason
         and is_failure(outcome.reason)
         and any(call.result == "blacklist" for call in calls)
     ):
@@ -89,6 +103,17 @@ def log_summary(
         logger.info("  %-40s %d", reason, count)
 
 
+def finished(rows: dict[Future[Any], Any]) -> Iterator[Future[Any]]:
+    """Yield the futures of rows as they finish, until none is left.
+
+    Unlike as_completed it sees a future added to rows while it waits: a row
+    handed off to the rewriting model.
+    """
+    while rows:
+        done, _ = wait(rows, return_when=FIRST_COMPLETED)
+        yield from done
+
+
 def process_rows(
     pairs: list[SourcePair],
     worker: Worker,
@@ -99,10 +124,12 @@ def process_rows(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Run the worker over every row not processed yet; return entries and rejections.
 
-    The worker gets a shared chat client, with max_tokens of output, and one
-    row. Results are saved every config.SAVE_EVERY rows and at the end, an
-    interrupted end too, sorted by source row. A row left out is printed above
-    the progress bar with its model calls.
+    The worker gets a shared chat client of the main model, with max_tokens
+    of output, and one row. A row it hands off is finished by the worker of
+    the Handoff on the rewriting model, in that model's own pool. Results are
+    saved every config.SAVE_EVERY rows and at the end, an interrupted end too,
+    sorted by source row. A row left out is printed above the progress bar
+    with its model calls.
     """
     if config.FORCE_REPROCESS:
         entries: list[dict[str, Any]] = []
@@ -135,16 +162,32 @@ def process_rows(
             llm = gigachat.build_llm(max_tokens=max_tokens)
             bar = ProgressBar(len(pending), label)
             completed = 0
+            rewrite_llm: Any = None
             # Only the workers run in parallel; every result is folded in here,
             # on the main thread, so the lists need no lock.
-            with parallel.workers() as executor:
-                futures = {
-                    executor.submit(run_worker, worker, llm, pair): pair
+            with (
+                parallel.workers() as executor,
+                parallel.workers(config.REWRITE_WORKER_COUNT) as rewriters,
+            ):
+                # A row in flight: its future -> the row and the model calls
+                # of its part on the main model, once that is done.
+                rows: dict[Future[Any], tuple[SourcePair, list[ModelCall]]] = {
+                    executor.submit(run_worker, worker, llm, pair): (pair, [])
                     for pair in pending
                 }
-                for future in as_completed(futures):
-                    pair = futures[future]
+                for future in finished(rows):
+                    pair, earlier_calls = rows.pop(future)
                     outcome, calls = future.result()
+                    calls = earlier_calls + calls
+
+                    if isinstance(outcome, Handoff):
+                        if rewrite_llm is None:
+                            rewrite_llm = gigachat.build_rewrite_llm()
+                        handed = rewriters.submit(
+                            run_worker, outcome.worker, rewrite_llm, pair
+                        )
+                        rows[handed] = (pair, calls)
+                        continue
 
                     if outcome.entry is not None:
                         entries.append(outcome.entry)

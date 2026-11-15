@@ -1,9 +1,10 @@
 """List each certificate's models; measure how many calls the configured ones hold.
 
 Each certificate is granted its own models: run this to check that MODEL_NAME
-is among the models of the glm certificate, JUDGE_MODEL_NAME and
-EMBEDDINGS_MODEL_NAME among those of the gigachat one, and to choose
-WORKER_COUNT, JUDGE_WORKER_COUNT and EMBEDDING_WORKER_COUNT.
+is among the models of the glm certificate, REWRITE_MODEL_NAME,
+JUDGE_MODEL_NAME and EMBEDDINGS_MODEL_NAME among those of the gigachat one,
+and to choose WORKER_COUNT, REWRITE_WORKER_COUNT, JUDGE_WORKER_COUNT and
+EMBEDDING_WORKER_COUNT.
 
 For every configured model it sends 1, 2, … up to PROBE_MAX_CONCURRENCY
 short requests at the same instant, and stops at the first wave that gets a
@@ -143,6 +144,9 @@ def main() -> None:
             config.GIGACHAT_CERTIFICATE,
             lambda: gigachat.build_judge_llm().get_models(),
             {
+                config.REWRITE_MODEL_NAME: lambda: chat_call(
+                    config.REWRITE_MODEL_NAME, config.GIGACHAT_CERTIFICATE
+                ),
                 config.JUDGE_MODEL_NAME: lambda: chat_call(
                     config.JUDGE_MODEL_NAME, config.GIGACHAT_CERTIFICATE
                 ),

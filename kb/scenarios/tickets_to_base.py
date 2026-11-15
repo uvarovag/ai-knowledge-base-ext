@@ -8,12 +8,14 @@ already in the ledger of the base (matched by file content) is skipped, but
 for the rows the model failed on last time: they are tried again, and only
 their entries are merged. Otherwise:
 
-1. filter and rewrite every ticket into an entry (filtering, rewriting);
+1. filter every ticket on the main model and rewrite the ones that pass into
+   entries on the rewriting model, the two at the same time (filtering,
+   rewriting, batch);
 2. collapse duplicates inside the batch (matching, dedup);
 3. merge the batch into the base (merging).
 
 The judging model (config.JUDGE_MODEL_NAME) checks the duplicate pairs and
-matches against the base; everything else is the main model's.
+matches against the base; the main model merges the entries.
 
 The Excel file written to the output folder is what people review and edit;
 the base JSON follows it. An interrupted run resumes
@@ -42,8 +44,8 @@ from kb.utils.settings import Domain, TicketsSettings
 
 def process_ticket(
     llm: Any, domain: Domain, pair: SourcePair, source_file: str
-) -> batch.Outcome:
-    """Filter one ticket, rewrite it and validate the result."""
+) -> batch.Outcome | batch.Handoff:
+    """Filter one ticket; hand one that passed over to the rewriting model."""
     verdict = filtering.run_filter(llm, domain, pair)
     if verdict is None:
         return batch.Outcome(reason="filter_failed")
@@ -54,6 +56,23 @@ def process_ticket(
     if len(flags) > config.MAX_DOUBTFUL_FLAGS:
         return batch.Outcome(reason=f"filter:{','.join(flags)}", topic=topic)
 
+    return batch.Handoff(
+        lambda rewrite_llm, passed: rewrite_ticket(
+            rewrite_llm, domain, passed, source_file, topic, flags, had_private_data
+        )
+    )
+
+
+def rewrite_ticket(
+    llm: Any,
+    domain: Domain,
+    pair: SourcePair,
+    source_file: str,
+    topic: str | None,
+    flags: list[str],
+    had_private_data: bool,
+) -> batch.Outcome:
+    """Rewrite a ticket that passed the filter and validate the result."""
     fields = rewriting.run_transform(llm, domain, pair)
     if fields is None:
         return batch.Outcome(reason="transform_failed", topic=topic)

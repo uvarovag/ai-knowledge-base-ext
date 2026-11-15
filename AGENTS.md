@@ -166,7 +166,8 @@ the runs. Everything else lives in `kb/`:
   (the files of a living base: sync from its newest Excel, save with a backup, export, the
   ledger of merged files), `batch` (`process_rows`: resumable parallel row processing into entries and
   rejections), `parallel` (`workers(count)`: the thread pool of every parallel step, `WORKER_COUNT` threads
-  by default, `JUDGE_WORKER_COUNT` for the pair checks of the judging model,
+  by default, `REWRITE_WORKER_COUNT` for the rewrites of the rewriting model,
+  `JUDGE_WORKER_COUNT` for the pair checks of the judging model,
   `EMBEDDING_WORKER_COUNT` for the embeddings batches; an exception cancels its queue).
 - **`kb/steps/`** — one transformation each, on lists of entries, with its prompt and schema:
   `filtering`, `rewriting`, `repairing`, `matching`, `dedup`, `merging`.
@@ -184,10 +185,13 @@ back what a reviewer deleted; the ledger record adds the new counts. Dumps are f
 updates matching entries from earlier ones:
 
 1. **Filter and rewrite** (`filtering`, `rewriting`, run through `batch.process_rows`) — two LLM
-   calls per ticket: a _filter_ (does the pair generalize beyond one ticket — reusable question,
-   instructional not one-off, complete) and a _transform_ (rewrite into canonical form with a
-   category from `[domain.categories]`; names become roles, a vague question is rebuilt from the
-   answer). The model scores the flags; the code decides
+   calls per ticket: a _filter_ on the main model (does the pair generalize beyond one ticket —
+   reusable question, instructional not one-off, complete) and a _transform_ on the rewriting
+   model (rewrite into canonical form with a category from `[domain.categories]`; names become
+   roles, a vague question is rebuilt from the answer). The two run at the same time: the
+   worker of a row returns a `batch.Handoff` once the filter passed, `process_rows` submits
+   the rest of the row to the pool of the rewriting model (`REWRITE_WORKER_COUNT`), and the
+   main model, one call at a time, goes on filtering the next row. The model scores the flags; the code decides
    (`filtering.failed_flags`): a pair failing at most `MAX_DOUBTFUL_FLAGS` (1) is kept as
    _doubtful_ — the entry stores `doubtful`, the reason for a reviewer (`filtering.doubt_reason`),
    and its row in the Excel is yellow with the reason in «Почему спорная»; a pair failing more is
@@ -329,14 +333,16 @@ attempts with a growing pause and is logged with the
 model's raw reply (`describe_reply`); a 429 uses none — every thread of the process waits out one
 shared cooldown that doubles while 429s keep coming (`RATE_LIMIT_*`), so the process backs off as a
 whole; the host dropping is waited out by `wait_for_network`. The cooldown is per process: parallel
-runs share the server's limit. Two chat models: `MODEL_NAME` (`build_llm`, the glm certificate)
-filters, rewrites, repairs and merges — the filter stays on it because a weaker model marked
-reusable tickets as one-off; `JUDGE_MODEL_NAME` (`build_judge_llm`, the gigachat certificate,
+runs share the server's limit. Three roles of chat models: `MODEL_NAME` (`build_llm`, the glm certificate)
+filters, repairs and merges — the filter stays on it because a weaker model marked
+reusable tickets as one-off; `REWRITE_MODEL_NAME` (`build_rewrite_llm`, the gigachat certificate)
+rewrites a ticket that passed the filter — GigaChat writes the pairs well and holds several
+calls at once; `JUDGE_MODEL_NAME` (`build_judge_llm`, the gigachat certificate,
 which holds more calls at once) only judges pairs, in `dedup.judge_pairs` and
 `merging.judge_matches`, which come in far greater numbers. Calls in flight
-are one limit per model: `WORKER_COUNT`, `JUDGE_WORKER_COUNT`, `EMBEDDING_WORKER_COUNT`
-(embeddings batches, `matching.embed_questions`); every step runs on one model, so its pool is that
-model's limit. `make models` measures what each configured model holds (`list_models.probe`: waves
+are one limit per model: `WORKER_COUNT`, `REWRITE_WORKER_COUNT`, `JUDGE_WORKER_COUNT`, `EMBEDDING_WORKER_COUNT`
+(embeddings batches, `matching.embed_questions`); every pool runs on one model, so its size is that
+model's limit; the rewriting and the judging model never run at the same time, so one model may be both. `make models` measures what each configured model holds (`list_models.probe`: waves
 of 1 … `PROBE_MAX_CONCURRENCY` simultaneous short requests past the retries, stopping at the first
 429 or error) and only lists the rest. The library's own 429 warnings are silenced, the pause is logged once.
 
@@ -351,7 +357,7 @@ included, go to the run's own file `<work dir of the base>/logs/<command>_<time>
 the run ends, failed or interrupted too, it prints the model calls summed up by step and where the
 log file is. `call_with_retries(call, label, caller)` notes every attempt under `caller`
 (`logs.note_call`); `batch.process_rows` collects a row's calls with `logs.recording_calls`. Keep
-per-item problems out of the terminal's INFO: they are printed above the bar or logged as warnings. `gigachat.build_llm(max_tokens, model, certificate)` (`build_judge_llm` for the judging model) / `build_embedder` are the only places that construct GigaChat clients,
+per-item problems out of the terminal's INFO: they are printed above the bar or logged as warnings. `gigachat.build_llm(max_tokens, model, certificate)` (`build_rewrite_llm` for the rewriting model, `build_judge_llm` for the judging one) / `build_embedder` are the only places that construct GigaChat clients,
 with their certificate (`GLM_CERTIFICATE` / `GIGACHAT_CERTIFICATE`), and stop with the missing file
 named when it is not there (`require_certificate`) (merges pass `MERGE_MAX_TOKENS`); `storage.hash_text` / `hash_entry` are
 the content keys of every cache.
@@ -367,4 +373,4 @@ reasons), `backups/` (pre-write snapshots of the base); `repairs/<name>/staging/
 `embeddings.npz`; `logs/` for `inspect` and `models`. All of it is outside the repository. The
 input files contain real tickets: never commit them, a base, or technical state. GigaChat mTLS certificates live
 in `.certs/`: `glm.pem` / `glm.key` for the main model (`GLM_CERTIFICATE`), `gigachat.pem` /
-`gigachat.key` for the judging and the embeddings models (`GIGACHAT_CERTIFICATE`).
+`gigachat.key` for the rewriting, the judging and the embeddings models (`GIGACHAT_CERTIFICATE`).

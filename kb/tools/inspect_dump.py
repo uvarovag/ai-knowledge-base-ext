@@ -4,9 +4,10 @@ Run this when a new file arrives: it lists every sheet and column with a
 sample, so the question and answer columns of the TOML config can be checked
 against the file. It then sends the first pair to the chat model the way the
 scenario of the config does — a filter call for a dump, a repair call for a
-base to repair — compares it with itself on the judging model, and sends one
-batch to the embeddings model, so a missing certificate or model access
-shows up here, not hours into a run.
+base to repair — for a dump rewrites it on the rewriting model, compares it
+with itself on the judging model, and sends one batch to the embeddings
+model, so a missing certificate or model access shows up here, not hours
+into a run.
 
 Usage:
     make inspect CONFIG=configs/<name>.toml
@@ -22,7 +23,7 @@ from typing import Any
 import pandas as pd
 
 import config
-from kb.steps import dedup, filtering, repairing
+from kb.steps import dedup, filtering, repairing, rewriting
 from kb.utils import excel, gigachat, logs, settings
 from kb.utils.excel import SourcePair
 from kb.utils.settings import Domain, Source
@@ -58,8 +59,14 @@ def inspect(path: Path) -> None:
         print()
 
 
-def check_models(source: Source, domain: Domain, chat_check: ChatCheck) -> None:
-    """Send the first pair of the source to the chat, judging and embeddings models."""
+def check_models(
+    source: Source, domain: Domain, chat_check: ChatCheck, rewrites: bool
+) -> None:
+    """Send the first pair of the source to every model its scenario calls.
+
+    The chat, judging and embeddings models; with rewrites, for a dump, the
+    rewriting model too.
+    """
     print("=== Model check ===")
     certificates = {
         "glm": config.GLM_CERTIFICATE,
@@ -102,6 +109,15 @@ def check_models(source: Source, domain: Domain, chat_check: ChatCheck) -> None:
         missing["glm"],
         lambda: chat_check(gigachat.build_llm(), pair),
     )
+    if rewrites:
+        report(
+            "Rewriting model",
+            config.REWRITE_MODEL_NAME,
+            missing["gigachat"],
+            lambda: rewriting.run_transform(
+                gigachat.build_rewrite_llm(), domain, pair
+            ),
+        )
     entry = {"question": pair.question, "answer": pair.answer}
     report(
         "Judging model",
@@ -135,7 +151,8 @@ def main() -> None:
     with logs.run(config.TOOLS_LOG_DIR, "inspect"):
         # A repair config has an [input] table, a dump config a [dump] one; the
         # clean-up config has no source file to inspect.
-        if "input" in settings.read(config_path):
+        raw = settings.read(config_path)
+        if "input" in raw:
             repair = settings.load(settings.RepairSettings, config_path)
             source, domain = repair.input, repair.domain
 
@@ -150,7 +167,7 @@ def main() -> None:
                 return filtering.run_filter(llm, base.domain, pair)
 
         inspect(source.path)
-        check_models(source, domain, chat_check)
+        check_models(source, domain, chat_check, rewrites="input" not in raw)
 
 
 if __name__ == "__main__":
