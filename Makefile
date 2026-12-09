@@ -30,7 +30,8 @@ help: ## Show this help menu
 
 setup: ## Create venv, install uv and requirements.txt
 	$(PYTHON) -m venv .venv
-	@$(SETUP_ENV) && pip install --upgrade pip && pip install uv && uv pip install -r requirements.txt
+# No pip self-upgrade: the mirror blocks pip 26.3 (2026-11-04) and resets the connection.
+	@$(SETUP_ENV) && pip install uv && uv pip install -r requirements.txt
 	@echo "✅ Venv created, dependencies installed."
 
 # Every scenario takes one argument, the TOML config of the run. CONFIG is a
