@@ -21,12 +21,15 @@ merge_strategy = "accumulate"
 # column listed here. The same question asked in another «Направление закупки»
 # stays a separate entry with its own answer. Keep the list the same in every
 # config of this base. Empty list: any two entries may be merged.
-separate_by = ["Направление закупки"]
+separate_by = [
+    "Направление закупки",
+    "Направление",
+]
 
 # The dump of tickets. A dump already merged into the base (same content) is
 # skipped. Check the column names with make inspect.
 [dump]
-path = "/Users/19480633/Desktop/Базы знаний/Обращения/Обращения ПП.xlsx"
+path = "/Users/19480633/Desktop/Базы знаний/Обращения/Обращения ПП 01.03-13.11.xlsx"
 # Joined into the question and the answer of one pair.
 question_columns = ["Описания обращения"]
 answer_columns = ["Решение"]

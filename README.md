@@ -12,6 +12,7 @@
 | `make repair-base CONFIG=...` | делает из плохой базы хорошую (новую, отдельную) |
 | `make dedupe-base CONFIG=...` | убирает дубли внутри базы |
 | `make inspect CONFIG=...` | показывает колонки входного файла и проверяет модели |
+| `make check-staging CONFIG=...` | без вызова моделей проверяет, что `make run` возьмёт сохранённые результаты фильтра дампа: тот же файл, те же строки, значения `separate_by` |
 | `make models` | показывает модели каждого сертификата и сколько запросов одновременно держат настроенные |
 
 Плохую базу сразу в живую не вливают: сначала `repair-base`, потом
@@ -63,9 +64,8 @@
 Конфиги лежат в `configs/`, у каждой команды свой:
 
 - `supplier-portal-sap.toml` — `make run`: база, путь к дампу и его колонки;
-- `supplier-portal-sap-merge.toml` — `make merge-base`: база и путь к
-  хорошей базе;
-- `supplier-portal-sap-dedupe.toml` — `make dedupe-base`;
+- `make merge-base` и `make dedupe-base` — конфиг пишется под запуск: те же общие
+  поля, для `merge-base` ещё `merge_strategy` и `[source]` с `path` хорошей базы;
 - `make repair-base` — свой конфиг на каждую плохую базу, пример ниже.
 
 Общие поля во всех конфигах:

@@ -23,7 +23,7 @@ endef
 # mirror when the store lacks the root as well. Same as [tool.uv] system-certs and
 # allow-insecure-host of a pyproject.toml, which this repo has none.
 
-.PHONY: help setup inspect models run merge-base dedupe-base repair-base clean dump dump-diff
+.PHONY: help setup inspect models check-staging run merge-base dedupe-base repair-base clean dump dump-diff
 
 help: ## Show this help menu
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sed 's/^.*Makefile://' | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-15s\033[0m %s\n", $$1, $$2}'
@@ -44,6 +44,10 @@ inspect: ## Check the source file of a config and that the models answer. Usage:
 
 models: ## List the models GigaChat makes available to the certificate
 	@$(SETUP_ENV) && python -m kb.tools.list_models
+
+check-staging: ## Check that make run can reuse the saved staging of the dump. Usage: make check-staging CONFIG=...
+	$(REQUIRE_CONFIG)
+	@$(SETUP_ENV) && python -m kb.tools.check_staging "$(CONFIG)"
 
 # caffeinate keeps the Mac awake for hours-long runs: network calls die when it sleeps.
 run: ## Scenario 1: create or update the base of a config from its dump. Usage: make run CONFIG=...

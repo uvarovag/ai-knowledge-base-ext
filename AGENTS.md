@@ -59,10 +59,9 @@ identified by `name` only: any dump in `[dump].path` updates the base of that na
 the `settings.Domain` passed explicitly; prompts and the category enum of the schemas are
 built from it per call.
 
-Configs in the repository, all with `output_dir` set to `KNOWLEDGE_BASES_DIR/Готовые базы`: for the base
-«Портал поставщика SAP» `configs/supplier-portal-sap.toml` (`make run`, dump
-`Обращения/Обращения ПП.xlsx`), `configs/supplier-portal-sap-merge.toml` (`make merge-base`,
-the source path an example), `configs/supplier-portal-sap-dedupe.toml` (`make dedupe-base`). A
+The only config in the repository, with `output_dir` set to `KNOWLEDGE_BASES_DIR/Готовые базы`:
+`configs/supplier-portal-sap.toml` for the base «Портал поставщика SAP» (`make run`, dump
+`Обращения/Обращения ПП 01.03-13.11.xlsx`). A
 base made elsewhere becomes a living base once its file is named `<name>_<YYYY-MM-DD>.xlsx` and
 has this project's columns (`excel.read_knowledge_base`); otherwise repair it first.
 
@@ -73,6 +72,7 @@ make setup          # venv + uv + requirements.txt (PYTHON and SBEROSC_TOKEN fro
 source activate.sh  # activate the venv with the same environment as the Makefile
 make inspect CONFIG=...      # check the source file of a config, both certificates, and that the three models answer
 make models                  # list the models of each certificate (glm, gigachat) and measure how many calls at once each configured one holds
+make check-staging CONFIG=... # no model call: can make run reuse the staging of the dump (same file hash, same rows, separate_by values)
 make run CONFIG=...          # scenario 1 under caffeinate (network calls die when the Mac sleeps)
 make merge-base CONFIG=...   # merge a good base into a base
 make dedupe-base CONFIG=...  # scenario 1 maintenance: deduplicate a base against itself
