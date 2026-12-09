@@ -14,7 +14,9 @@ define SETUP_ENV
 	export UV_HTTP_TIMEOUT=90 && \
 	export UV_CACHE_DIR=.uv-cache && \
 	export UV_NATIVE_TLS=1 && \
-	export UV_INSECURE_HOST="sberosc.sigma.sbrf.ru"
+	export UV_INSECURE_HOST="sberosc.sigma.sbrf.ru" && \
+	export PIP_TRUSTED_HOST="sberosc.sigma.sbrf.ru" && \
+	unset SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE REQUESTS_CA_BUNDLE PIP_CERT
 endef
 
 # UV_NATIVE_TLS makes uv trust the system certificate store instead of its own bundle: the
@@ -22,6 +24,9 @@ endef
 # request fails with "invalid peer certificate: UnknownIssuer". UV_INSECURE_HOST covers the
 # mirror when the store lacks the root as well. Same as [tool.uv] system-certs and
 # allow-insecure-host of a pyproject.toml, which this repo has none.
+# The certificate variables are unset: a corporate one may name a file that cannot be read,
+# and every TLS call then fails before it reaches the mirror. pip skips the check for the
+# mirror (PIP_TRUSTED_HOST) as uv does; GigaChat calls never check it (GIGACHAT_VERIFY_SSL_CERTS).
 
 .PHONY: help setup inspect models check-staging run merge-base dedupe-base repair-base clean dump dump-diff
 
