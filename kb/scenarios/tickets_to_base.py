@@ -15,7 +15,8 @@ their entries are merged. Otherwise:
 3. merge the batch into the base (merging).
 
 The judging model (config.JUDGE_MODEL_NAME) checks the duplicate pairs and
-matches against the base; the main model merges the entries.
+matches against the base; the merging model (config.MERGE_MODEL_NAME) merges
+the entries.
 
 The Excel file written to the output folder is what people review and edit;
 the base JSON follows it. An interrupted run resumes

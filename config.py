@@ -68,19 +68,23 @@ GIGACHAT_CERTIFICATE = (
     Path.cwd() / ".certs" / "gigachat.pem",
     Path.cwd() / ".certs" / "gigachat.key",
 )
-# The main model, on the glm certificate, filters, repairs and merges: a
-# weaker model marked reusable tickets as one-off, so it is the strongest one
-# even though it holds one call at a time. The rewriting model, on the
+# The main model, on the glm certificate, filters and repairs: a weaker model
+# marked reusable tickets as one-off, so it is the strongest one even though
+# it holds one call at a time. The rewriting model, on the
 # gigachat certificate, turns a ticket that passed the filter into the
 # question and the answer of an entry: GigaChat writes those well, and holds
 # several calls at once, so the rewrites run next to the filter instead of
 # taking turns with it on the main model. The judging model, on the gigachat
 # certificate too, only compares two entries — duplicates or not, does a new
 # entry update one of the base — which comes in far greater numbers (48 500
-# duplicate checks for 3 500 rewrites of one dump).
+# duplicate checks for 3 500 rewrites of one dump). The merging model, on the
+# gigachat certificate, folds entries into one — a group of duplicates, an
+# entry of the base and its update: on the main model, one call at a time,
+# 567 groups of one dump took over a day.
 MODEL_NAME = "glm-5.2"
 REWRITE_MODEL_NAME = "GigaChat-3-Ultra"
 JUDGE_MODEL_NAME = "GigaChat-3-Ultra"
+MERGE_MODEL_NAME = "GigaChat-3-Ultra"
 GIGACHAT_BASE_URL = "https://gigachat-ift.sberdevices.delta.sbrf.ru/v1"
 GIGACHAT_VERIFY_SSL_CERTS = False
 # A reasoning model may think for minutes on a long prompt; the timeout only
@@ -106,14 +110,16 @@ EMBEDDINGS_MODEL_NAME = "EmbeddingsGigaR"
 # ----- Runtime -------------------------------------------------------------
 
 # Calls in flight at once, one limit per model: the main model, the rewriting
-# model, the judging model, the embeddings model. make models measures what
-# each holds; the limit is shared by every client of the certificate, so stay
-# at or below what it shows. Every pool of threads runs on one model, so its
-# size is that model's limit; the rewriting and the judging model never run at
-# the same time, so one model may serve as both.
+# model, the judging model, the merging model, the embeddings model. make
+# models measures what each holds; the limit is shared by every client of the
+# certificate, so stay at or below what it shows. Every pool of threads runs
+# on one model, so its size is that model's limit; the rewriting, the judging
+# and the merging model never run at the same time, so one model may serve as
+# all three.
 WORKER_COUNT = 1
 REWRITE_WORKER_COUNT = 5
 JUDGE_WORKER_COUNT = 5
+MERGE_WORKER_COUNT = 5
 EMBEDDING_WORKER_COUNT = 5
 # Attempts of every GigaChat call, chat and embeddings: a failed call loses a
 # row, while a retry only costs one more call and a wait.

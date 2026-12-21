@@ -224,9 +224,8 @@ def build_llm(
 ) -> GigaChat:
     """Instantiate the client of the main chat model with project defaults.
 
-    Merging several entries into one needs a bigger output budget than the
-    default, so the merge steps pass config.MERGE_MAX_TOKENS; build_rewrite_llm,
-    build_judge_llm and make models pass another model with its certificate.
+    build_rewrite_llm, build_judge_llm, build_merge_llm and make models pass
+    another model with its certificate.
     """
     require_certificate(certificate, model)
     cert_file, key_file = certificate
@@ -257,6 +256,19 @@ def build_judge_llm() -> GigaChat:
     the matching against the base, which only compare two entries."""
     return build_llm(
         model=config.JUDGE_MODEL_NAME, certificate=config.GIGACHAT_CERTIFICATE
+    )
+
+
+def build_merge_llm() -> GigaChat:
+    """Instantiate the client of the merging model: several entries into one.
+
+    A list of several causes is longer than the chat default allows, hence
+    config.MERGE_MAX_TOKENS.
+    """
+    return build_llm(
+        max_tokens=config.MERGE_MAX_TOKENS,
+        model=config.MERGE_MODEL_NAME,
+        certificate=config.GIGACHAT_CERTIFICATE,
     )
 
 

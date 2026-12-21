@@ -150,6 +150,9 @@ def main() -> None:
                 config.JUDGE_MODEL_NAME: lambda: chat_call(
                     config.JUDGE_MODEL_NAME, config.GIGACHAT_CERTIFICATE
                 ),
+                config.MERGE_MODEL_NAME: lambda: chat_call(
+                    config.MERGE_MODEL_NAME, config.GIGACHAT_CERTIFICATE
+                ),
                 config.EMBEDDINGS_MODEL_NAME: lambda: embeddings_call(
                     config.EMBEDDINGS_MODEL_NAME
                 ),

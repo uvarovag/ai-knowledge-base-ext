@@ -333,16 +333,19 @@ attempts with a growing pause and is logged with the
 model's raw reply (`describe_reply`); a 429 uses none — every thread of the process waits out one
 shared cooldown that doubles while 429s keep coming (`RATE_LIMIT_*`), so the process backs off as a
 whole; the host dropping is waited out by `wait_for_network`. The cooldown is per process: parallel
-runs share the server's limit. Three roles of chat models: `MODEL_NAME` (`build_llm`, the glm certificate)
-filters, repairs and merges — the filter stays on it because a weaker model marked
+runs share the server's limit. Four roles of chat models: `MODEL_NAME` (`build_llm`, the glm certificate)
+filters and repairs — the filter stays on it because a weaker model marked
 reusable tickets as one-off; `REWRITE_MODEL_NAME` (`build_rewrite_llm`, the gigachat certificate)
 rewrites a ticket that passed the filter — GigaChat writes the pairs well and holds several
 calls at once; `JUDGE_MODEL_NAME` (`build_judge_llm`, the gigachat certificate,
 which holds more calls at once) only judges pairs, in `dedup.judge_pairs` and
-`merging.judge_matches`, which come in far greater numbers. Calls in flight
-are one limit per model: `WORKER_COUNT`, `REWRITE_WORKER_COUNT`, `JUDGE_WORKER_COUNT`, `EMBEDDING_WORKER_COUNT`
+`merging.judge_matches`, which come in far greater numbers; `MERGE_MODEL_NAME`
+(`build_merge_llm`, the gigachat certificate, `MERGE_MAX_TOKENS`) folds entries into one, in
+`dedup.merge_group` and `merging.build_updated_entry` — on the main model, one call at a time,
+the groups of one dump took over a day. Calls in flight
+are one limit per model: `WORKER_COUNT`, `REWRITE_WORKER_COUNT`, `JUDGE_WORKER_COUNT`, `MERGE_WORKER_COUNT`, `EMBEDDING_WORKER_COUNT`
 (embeddings batches, `matching.embed_questions`); every pool runs on one model, so its size is that
-model's limit; the rewriting and the judging model never run at the same time, so one model may be both. `make models` measures what each configured model holds (`list_models.probe`: waves
+model's limit; the rewriting, the judging and the merging model never run at the same time, so one model may be all three. `make models` measures what each configured model holds (`list_models.probe`: waves
 of 1 … `PROBE_MAX_CONCURRENCY` simultaneous short requests past the retries, stopping at the first
 429 or error) and only lists the rest. The library's own 429 warnings are silenced, the pause is logged once.
 

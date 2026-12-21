@@ -23,7 +23,7 @@ them later.
 
 Verdicts are cached in the staging directory of the dump, so an interrupted
 merge does not ask the model about the same pairs again. The judging model
-gives the verdicts, the main model folds the matched entries together.
+gives the verdicts, the merging model folds the matched entries together.
 """
 
 from __future__ import annotations
@@ -388,9 +388,9 @@ def merge_into_base(
 
     updated_by_base_index: dict[int, dict[str, Any]] = {}
     if matches:
-        llm = gigachat.build_llm(max_tokens=config.MERGE_MAX_TOKENS)
+        llm = gigachat.build_merge_llm()
         bar = logs.ProgressBar(len(matches), "Merge: updating entries")
-        with parallel.workers() as executor:
+        with parallel.workers(config.MERGE_WORKER_COUNT) as executor:
             futures = {
                 executor.submit(
                     build_updated_entry,

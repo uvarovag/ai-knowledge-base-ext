@@ -12,7 +12,7 @@
    built by chaining confirmations together. When an entry is confirmed against
    a member but was never compared to the representative, that missing pair is
    sent to the model instead of being silently dropped.
-4. Merge: the main model rewrites a group into one entry in two steps, so
+4. Merge: the merging model rewrites a group into one entry in two steps, so
    the result has no repetitions. Entries whose answers say the same thing
    collapse into one full answer first; if several different answers remain,
    they become one entry listing the possible causes.
@@ -858,9 +858,9 @@ def collapse_duplicates(
 
     merged_by_group: dict[int, list[dict[str, Any]]] = {}
     if duplicate_groups:
-        merge_llm = gigachat.build_llm(max_tokens=config.MERGE_MAX_TOKENS)
+        merge_llm = gigachat.build_merge_llm()
         bar = logs.ProgressBar(len(duplicate_groups), f"{label}: merging groups")
-        with parallel.workers() as executor:
+        with parallel.workers(config.MERGE_WORKER_COUNT) as executor:
             futures = {
                 executor.submit(
                     merge_group, merge_llm, domain, entries, group, relations
