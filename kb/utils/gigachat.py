@@ -144,7 +144,7 @@ def call_with_retries(
         try:
             result = call()
         except RateLimitError as error:
-            note_call(caller, started, "429")
+            note_call(caller, started, "429", label)
             rate_limit_waits += 1
             if rate_limit_waits > config.RATE_LIMIT_MAX_WAITS:
                 logger.warning(
@@ -163,11 +163,11 @@ def call_with_retries(
                 )
             continue
         except FinalReply as error:
-            note_call(caller, started, error.result)
+            note_call(caller, started, error.result, label, error)
             logger.warning("%s: %s, not asked again: %s", label, error.advice, error)
             return None
         except Exception as error:
-            note_call(caller, started, f"error: {type(error).__name__}")
+            note_call(caller, started, f"error: {type(error).__name__}", label, error)
             attempt += 1
             logger.warning(
                 "%s: attempt %d/%d failed: %s: %s",
@@ -181,7 +181,8 @@ def call_with_retries(
                 return None
             time.sleep(config.RETRY_BACKOFF_SECONDS * attempt)
             continue
-        note_call(caller, started, "ok")
+        # Vectors of embeddings say nothing to a reader: only a chat reply is shown.
+        note_call(caller, started, "ok", label, result if isinstance(result, dict) else None)
         end_rate_limit_streak()
         return result
 

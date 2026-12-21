@@ -36,6 +36,8 @@ from rich.tree import Tree
 import config
 
 logger = logging.getLogger("kb")
+# One line per attempt of a model call, to the log file only (LOG_EVERY_CALL).
+calls_logger = logging.getLogger("kb.calls")
 
 # No highlighting: questions and answers are printed as they are.
 console = Console(stderr=True, highlight=False)
@@ -144,9 +146,25 @@ _run_calls: list[ModelCall] = []
 _item_calls = threading.local()
 
 
-def note_call(caller: str, started: float, result: str) -> None:
-    """Note one attempt that began at started (time.monotonic())."""
+def note_call(
+    caller: str, started: float, result: str, label: str = "", reply: Any = None
+) -> None:
+    """Note one attempt that began at started (time.monotonic()).
+
+    label names the item, reply is what the model gave back; both only go to
+    the line of the attempt in the log file.
+    """
     call = ModelCall(caller, round(time.monotonic() - started, 1), result)
+    if config.LOG_EVERY_CALL:
+        shown = "" if reply is None else str(reply)[: config.LOGGED_REPLY_CHARS]
+        calls_logger.debug(
+            "%s | %s | %.1f s | %s%s",
+            caller,
+            label,
+            call.seconds,
+            result,
+            f" | {shown}" if shown else "",
+        )
     with _calls_lock:
         _run_calls.append(call)
     item_calls = getattr(_item_calls, "calls", None)
@@ -250,7 +268,8 @@ def configure_logging(log_path: Path) -> None:
 
     The terminal gets the INFO lines of this project only: libraries log every
     HTTP request at INFO. The file gets warnings and errors of every logger,
-    and is created only by the first of them.
+    and the line of every model call (calls_logger), and is created only by
+    the first of them.
     """
     console_handler = ConsoleHandler()
     console_handler.setFormatter(
@@ -261,7 +280,10 @@ def configure_logging(log_path: Path) -> None:
 
     log_path.parent.mkdir(parents=True, exist_ok=True)
     file_handler = logging.FileHandler(log_path, encoding="utf-8", delay=True)
-    file_handler.setLevel(logging.WARNING)
+    file_handler.addFilter(
+        lambda record: record.levelno >= logging.WARNING
+        or record.name == calls_logger.name
+    )
     file_handler.setFormatter(
         logging.Formatter(
             fmt="%(asctime)s | %(levelname)-7s | %(module)s | %(message)s",
@@ -276,6 +298,7 @@ def configure_logging(log_path: Path) -> None:
     root.addHandler(console_handler)
     root.addHandler(file_handler)
     root.setLevel(logging.INFO)
+    calls_logger.setLevel(logging.DEBUG)
     # The GigaChat library warns on every 429 by itself; call_with_retries
     # already reports the pause, once for all workers.
     logging.getLogger("gigachat").setLevel(logging.ERROR)

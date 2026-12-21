@@ -141,6 +141,12 @@ RETRY_BACKOFF_SECONDS = 5
 NETWORK_CHECK_INTERVAL_SECONDS = 30
 # A model call this slow is marked yellow in the terminal, twice that red.
 SLOW_CALL_SECONDS = 30
+# Every attempt of a model call — step, item, seconds, result and the start of
+# the reply — goes to the run's log file too, not only the failed ones: tail -f
+# on it shows what the model is answering while the run goes on.
+LOG_EVERY_CALL = True
+# How much of a reply such a line keeps.
+LOGGED_REPLY_CHARS = 1000
 SAVE_EVERY = 25
 
 # ----- Filter --------------------------------------------------------------
