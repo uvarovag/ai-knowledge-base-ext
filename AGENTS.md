@@ -356,13 +356,16 @@ wrong — a row rejected or failed, with each of its model calls (step, seconds,
 `error: <class>`; slow ones yellow from `SLOW_CALL_SECONDS`, red from twice that), a pair without a
 verdict or with contradicting answers. Warnings and errors of every logger, a crash's traceback
 included, go to the run's own file `<work dir of the base>/logs/<command>_<time>.log`
-(`config.TOOLS_LOG_DIR` for `inspect` and `models`), created only when something is written. When
+(`config.TOOLS_LOG_DIR` for `inspect` and `models`), created only when something is written. With
+`LOG_EVERY_CALL` it also gets one DEBUG line per attempt of every model call
+(`logs.calls_logger`: step, item, seconds, result, the start of a chat reply or of the error), so
+`tail -f` on it shows what the model answers during the run. When
 the run ends, failed or interrupted too, it prints the model calls summed up by step and where the
 log file is. `call_with_retries(call, label, caller)` notes every attempt under `caller`
 (`logs.note_call`); `batch.process_rows` collects a row's calls with `logs.recording_calls`. Keep
-per-item problems out of the terminal's INFO: they are printed above the bar or logged as warnings. `gigachat.build_llm(max_tokens, model, certificate)` (`build_rewrite_llm` for the rewriting model, `build_judge_llm` for the judging one) / `build_embedder` are the only places that construct GigaChat clients,
+per-item problems out of the terminal's INFO: they are printed above the bar or logged as warnings. `gigachat.build_llm(max_tokens, model, certificate)` (`build_rewrite_llm` for the rewriting model, `build_judge_llm` for the judging one, `build_merge_llm` for the merging one) / `build_embedder` are the only places that construct GigaChat clients,
 with their certificate (`GLM_CERTIFICATE` / `GIGACHAT_CERTIFICATE`), and stop with the missing file
-named when it is not there (`require_certificate`) (merges pass `MERGE_MAX_TOKENS`); `storage.hash_text` / `hash_entry` are
+named when it is not there (`require_certificate`); `storage.hash_text` / `hash_entry` are
 the content keys of every cache.
 
 ## Data layout (outside the repository)
