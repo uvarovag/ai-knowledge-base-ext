@@ -58,16 +58,21 @@ class ProgressBar:
     """A bar at the bottom of the terminal: done/total, time spent and left, counters.
 
     print puts a line above the bar, where it stays; the bar moves on. One bar
-    at a time: the steps run one after another.
+    at a time: the steps run one after another. A bar made with count_calls
+    also counts every model call as it is made: an item of several calls in a
+    row (a group to merge) would otherwise leave the bar still for minutes.
     """
 
     # The running bar, stopped by run() when a step fails or is interrupted:
     # a bar left running keeps the terminal's cursor hidden.
     active: ClassVar[ProgressBar | None] = None
 
-    def __init__(self, total: int, label: str) -> None:
+    def __init__(self, total: int, label: str, count_calls: bool = False) -> None:
         self.label = label
+        self.count_calls = count_calls
         self.counters: dict[str, int] = defaultdict(int)
+        # Calls are counted from the worker threads, items on the main one.
+        self.lock = threading.Lock()
         self.started_at = time.monotonic()
         self.progress = Progress(
             TextColumn("{task.description}"),
@@ -90,9 +95,14 @@ class ProgressBar:
 
     def advance(self, **counters: int) -> None:
         """Count one finished item, adding the given named counters."""
-        for name, value in counters.items():
-            self.counters[name] += value
-        self.progress.update(self.task, advance=1, counters=self.counters_text())
+        self.add(advance=1, **counters)
+
+    def add(self, advance: int = 0, **counters: int) -> None:
+        with self.lock:
+            for name, value in counters.items():
+                self.counters[name] += value
+            text = self.counters_text()
+        self.progress.update(self.task, advance=advance, counters=text)
 
     def print(self, renderable: RenderableType) -> None:
         """Print above the bar."""
@@ -142,6 +152,9 @@ def note_call(caller: str, started: float, result: str) -> None:
     item_calls = getattr(_item_calls, "calls", None)
     if item_calls is not None:
         item_calls.append(call)
+    bar = ProgressBar.active
+    if bar is not None and bar.count_calls:
+        bar.add(calls=1)
 
 
 @contextmanager

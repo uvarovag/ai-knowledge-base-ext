@@ -389,7 +389,9 @@ def merge_into_base(
     updated_by_base_index: dict[int, dict[str, Any]] = {}
     if matches:
         llm = gigachat.build_merge_llm()
-        bar = logs.ProgressBar(len(matches), "Merge: updating entries")
+        bar = logs.ProgressBar(
+            len(matches), "Merge: updating entries", count_calls=True
+        )
         with parallel.workers(config.MERGE_WORKER_COUNT) as executor:
             futures = {
                 executor.submit(

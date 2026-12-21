@@ -859,7 +859,9 @@ def collapse_duplicates(
     merged_by_group: dict[int, list[dict[str, Any]]] = {}
     if duplicate_groups:
         merge_llm = gigachat.build_merge_llm()
-        bar = logs.ProgressBar(len(duplicate_groups), f"{label}: merging groups")
+        bar = logs.ProgressBar(
+            len(duplicate_groups), f"{label}: merging groups", count_calls=True
+        )
         with parallel.workers(config.MERGE_WORKER_COUNT) as executor:
             futures = {
                 executor.submit(
