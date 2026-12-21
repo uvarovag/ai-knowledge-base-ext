@@ -61,8 +61,10 @@ class ProgressBar:
 
     print puts a line above the bar, where it stays; the bar moves on. One bar
     at a time: the steps run one after another. A bar made with count_calls
-    also counts every model call as it is made: an item of several calls in a
-    row (a group to merge) would otherwise leave the bar still for minutes.
+    also counts every model call as it is made, and prints it above the bar
+    with the start of the reply: an item of several calls in a row (a group to
+    merge) would otherwise leave the bar still for minutes, with nothing to
+    tell a slow model from a failing one.
     """
 
     # The running bar, stopped by run() when a step fails or is interrupted:
@@ -151,8 +153,8 @@ def note_call(
 ) -> None:
     """Note one attempt that began at started (time.monotonic()).
 
-    label names the item, reply is what the model gave back; both only go to
-    the line of the attempt in the log file.
+    label names the item, reply is what the model gave back; both go to the
+    line of the attempt in the log file, and above a bar made with count_calls.
     """
     call = ModelCall(caller, round(time.monotonic() - started, 1), result)
     if config.LOG_EVERY_CALL:
@@ -173,6 +175,20 @@ def note_call(
     bar = ProgressBar.active
     if bar is not None and bar.count_calls:
         bar.add(calls=1)
+        bar.print(render_call(call, label, reply))
+
+
+def render_call(call: ModelCall, label: str, reply: Any) -> Text:
+    """One line of a model call: step, item, seconds, result, the start of the reply."""
+    shown = "" if reply is None else str(reply)[: config.PRINTED_REPLY_CHARS]
+    return Text.assemble(
+        (f"{call.caller}  ", "cyan"),
+        (f"{label}  ", "bold"),
+        (f"{call.seconds:.1f} s", speed_style(call.seconds)),
+        "  ",
+        (call.result, "green" if call.result == "ok" else "red"),
+        (f"  {shown}" if shown else "", "dim"),
+    )
 
 
 @contextmanager

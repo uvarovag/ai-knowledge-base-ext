@@ -147,6 +147,9 @@ SLOW_CALL_SECONDS = 30
 LOG_EVERY_CALL = True
 # How much of a reply such a line keeps.
 LOGGED_REPLY_CHARS = 1000
+# How much of a reply the line of a call above a merge bar keeps: the terminal
+# shows every call of the merge steps, the log file every call of the run.
+PRINTED_REPLY_CHARS = 200
 SAVE_EVERY = 25
 
 # ----- Filter --------------------------------------------------------------
